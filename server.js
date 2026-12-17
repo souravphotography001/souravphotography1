@@ -9,6 +9,9 @@ const { TunnelManager } = require("./tunnel");
 const defaultWhatsapp = require("./whatsapp");
 
 const PUBLIC_DIR = path.join(__dirname, "public");
+const DEFAULT_LOGO_PATH = path.join(__dirname, "public", "logo.jpeg");
+const INDEX_HTML_PATH = path.join(__dirname, "public", "index.html");
+const ADMIN_HTML_PATH = path.join(__dirname, "public", "admin.html");
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
@@ -214,7 +217,7 @@ function createAppServer(options = {}) {
       // --- Studio Logo (serves custom uploaded logo if present, else default logo.jpeg) ---
       if (method === "GET" && (pathname === "/api/logo" || pathname === "/logo.jpeg")) {
         const customPath = store.getCustomLogoPath();
-        const filePath = customPath || path.join(PUBLIC_DIR, "logo.jpeg");
+        const filePath = customPath || DEFAULT_LOGO_PATH;
         if (fs.existsSync(filePath)) {
           const ext = path.extname(filePath).toLowerCase();
           res.writeHead(200, {
@@ -656,13 +659,16 @@ function createAppServer(options = {}) {
 
       // --- Static files & clean client gallery routes (/g/1, /g/2, /g/3, etc.) ---
       let relPath = pathname;
+      let explicitFilePath = null;
       if (pathname === "/" || /^\/g\/[^/]+\/?$/.test(pathname)) {
         relPath = "/index.html";
+        explicitFilePath = INDEX_HTML_PATH;
       } else if (pathname === "/admin") {
         relPath = "/admin.html";
+        explicitFilePath = ADMIN_HTML_PATH;
       }
 
-      const safePath = path.normalize(path.join(PUBLIC_DIR, relPath));
+      const safePath = explicitFilePath || path.normalize(path.join(PUBLIC_DIR, relPath));
       if (!safePath.startsWith(PUBLIC_DIR)) {
         res.writeHead(403);
         return res.end("Forbidden");

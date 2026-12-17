@@ -124,6 +124,30 @@ function sanitizeFilename(name) {
   );
 }
 
+function pipeStreamToResponse(stream, res) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (!settled) {
+        settled = true;
+        resolve();
+      }
+    };
+    stream.on("error", () => {
+      if (!res.headersSent) {
+        res.writeHead(500);
+        res.end("Failed to read file");
+      } else if (!res.writableEnded) {
+        res.end();
+      }
+      done();
+    });
+    res.on("finish", done);
+    res.on("close", done);
+    stream.pipe(res);
+  });
+}
+
 function createAppServer(options = {}) {
   const store = new PortalStore(options.dataDir, {
     redisClient: options.redisClient,
@@ -197,7 +221,7 @@ function createAppServer(options = {}) {
             "Content-Type": MIME_TYPES[ext] || "image/jpeg",
             "Cache-Control": "no-store",
           });
-          return fs.createReadStream(filePath).pipe(res);
+          return await pipeStreamToResponse(fs.createReadStream(filePath), res);
         }
         res.writeHead(404);
         return res.end("Logo not found");
@@ -464,7 +488,7 @@ function createAppServer(options = {}) {
           headers["Content-Length"] = upstream.headers["content-length"];
         }
         res.writeHead(200, headers);
-        upstream.stream.pipe(res);
+        await pipeStreamToResponse(upstream.stream, res);
         return;
       }
 
@@ -646,7 +670,7 @@ function createAppServer(options = {}) {
       if (fs.existsSync(safePath) && fs.statSync(safePath).isFile()) {
         const ext = path.extname(safePath).toLowerCase();
         res.writeHead(200, { "Content-Type": MIME_TYPES[ext] || "application/octet-stream" });
-        return fs.createReadStream(safePath).pipe(res);
+        return await pipeStreamToResponse(fs.createReadStream(safePath), res);
       }
 
       res.writeHead(404);
@@ -684,4 +708,18 @@ if (require.main === module) {
   process.on("SIGTERM", shutdown);
 }
 
-module.exports = { createAppServer };
+let defaultVercelHandler = null;
+function vercelEntry(req, res) {
+  if (!defaultVercelHandler) {
+    defaultVercelHandler = createAppServer({
+      skipHttpServer: true,
+      disableTunnel: true,
+      vercelMode: true,
+    }).handler;
+  }
+  return defaultVercelHandler(req, res);
+}
+
+vercelEntry.createAppServer = createAppServer;
+
+module.exports = vercelEntry;

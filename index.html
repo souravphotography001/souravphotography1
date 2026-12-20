@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sourav Photography — Client Photo Portal</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Sign-In View (shown before WhatsApp sign-in) -->
+  <div id="signin-view" class="center-screen">
+    <div class="card auth-card">
+      <div class="logo-badge">
+        <img id="signin-logo-img" src="/api/logo" alt="Studio Logo" />
+      </div>
+      <h1 id="signin-studio-name">Sourav Photography</h1>
+      <p class="subtitle" id="signin-album-title" style="margin-bottom: 4px;">Client Photo Gallery</p>
+      <p class="subtitle hidden" id="signin-event-details" style="font-size: 0.86rem; color: var(--blue); margin-bottom: 16px;"></p>
+
+      <div id="signin-error" class="error-msg hidden"></div>
+
+      <form id="signin-form" style="margin-top: 14px;">
+        <div class="form-group">
+          <label for="cust-name">Your Full Name</label>
+          <input
+            id="cust-name"
+            type="text"
+            placeholder="e.g. Rahul Sharma"
+            required
+            autocomplete="name"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="cust-whatsapp">WhatsApp Mobile Number</label>
+          <div class="phone-row">
+            <select id="cust-cc" aria-label="Country Code">
+              <option value="+91" selected>+91 (IN)</option>
+              <option value="+1">+1 (US/CA)</option>
+              <option value="+44">+44 (UK)</option>
+              <option value="+971">+971 (UAE)</option>
+              <option value="+880">+880 (BD)</option>
+              <option value="">Other</option>
+            </select>
+            <input
+              id="cust-whatsapp"
+              type="tel"
+              placeholder="Enter your WhatsApp number"
+              required
+              autocomplete="tel"
+            />
+          </div>
+        </div>
+
+        <button id="signin-btn" type="submit" class="btn btn-whatsapp">
+          Sign In with WhatsApp &amp; View Photos
+        </button>
+      </form>
+
+      <p class="subtitle" style="margin-top: 16px; margin-bottom: 0; font-size: 0.82rem;">
+        Sign in with your WhatsApp number to unlock your photos and view studio contact details.
+      </p>
+    </div>
+  </div>
+
+  <!-- Gallery View (shown ONLY after WhatsApp sign-in) -->
+  <div id="gallery-view" class="container hidden">
+    <div id="welcome-banner" class="ok-msg hidden" style="margin-bottom: 16px;"></div>
+
+    <div class="card studio-banner">
+      <div class="studio-info-left">
+        <div class="logo-badge sm">
+          <img id="studio-logo-img" src="/api/logo" alt="Studio Logo" />
+        </div>
+        <div>
+          <h2 id="studio-name-heading">Sourav Photography</h2>
+          <div id="studio-tagline" style="color: var(--muted); font-size: 0.9rem;"></div>
+          <div class="studio-meta">
+            <span><strong>Photographer:</strong> <span id="detail-photographer"></span></span>
+            <span><strong>Studio:</strong> <span id="detail-studio"></span></span>
+            <span><strong>WhatsApp / Mobile:</strong> <span id="detail-whatsapp"></span></span>
+            <span><strong>Address:</strong> <span id="detail-address"></span></span>
+            <span id="detail-instagram-wrap"><strong>ID:</strong> <span id="detail-instagram"></span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="customer-pill">
+        <div class="pill-tag" id="customer-badge">Signed in</div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <a id="whatsapp-chat-link" class="btn btn-secondary btn-sm hidden" target="_blank" rel="noopener">
+            Message Studio on WhatsApp
+          </a>
+          <button id="signout-btn" type="button" class="btn btn-secondary btn-sm">Sign Out</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <div>
+          <h3 id="album-heading" style="margin-bottom: 4px;">Your Photos</h3>
+          <div id="album-event-details" style="color: var(--blue); font-size: 0.9rem; margin-bottom: 2px;"></div>
+          <div id="album-desc" class="subtitle" style="margin: 0;"></div>
+        </div>
+        <div class="toolbar-actions">
+          <button id="open-face-search-btn" type="button" class="btn btn-primary btn-sm">
+            Find My Photos by Face
+          </button>
+          <button id="refresh-btn" type="button" class="btn btn-secondary btn-sm">Refresh Photos</button>
+          <button id="select-all-btn" type="button" class="btn btn-secondary btn-sm">Select All</button>
+          <button id="download-selected-btn" type="button" class="btn btn-primary btn-sm hidden">
+            Download Selected (<span id="selected-count">0</span>)
+          </button>
+          <button id="download-all-btn" type="button" class="btn btn-whatsapp btn-sm" style="width: auto;">
+            Download All Photos
+          </button>
+        </div>
+      </div>
+
+      <!-- Face Search Panel (Find Your Photos by Face) -->
+      <div id="face-search-panel" class="face-search-panel hidden">
+        <div class="face-search-head">
+          <div>
+            <h4 style="margin: 0 0 2px; font-size: 1rem;">Find Your Photos by Face</h4>
+            <p class="subtitle" style="margin: 0; font-size: 0.84rem;">
+              Take a quick selfie or upload a clear photo of your face. Your photo stays private on your device and is never uploaded.
+            </p>
+          </div>
+          <button id="close-face-search-btn" type="button" class="btn btn-secondary btn-sm">Close</button>
+        </div>
+
+        <div class="face-search-controls">
+          <div class="face-search-preview-col">
+            <div class="fs-preview-box">
+              <div id="fs-placeholder" class="fs-placeholder">
+                <span>Selfie / Face Preview</span>
+              </div>
+              <video id="fs-video" class="hidden" autoplay playsinline muted></video>
+              <img id="fs-preview-img" class="hidden" alt="Selected face for search" />
+            </div>
+            <div class="fs-btn-row">
+              <button id="fs-cam-btn" type="button" class="btn btn-secondary btn-sm">Take Selfie</button>
+              <button id="fs-capture-btn" type="button" class="btn btn-primary btn-sm hidden">Capture</button>
+              <button id="fs-cancel-cam-btn" type="button" class="btn btn-secondary btn-sm hidden">Cancel</button>
+              <label for="fs-file-input" class="btn btn-secondary btn-sm" style="margin: 0; cursor: pointer;">
+                Upload Photo
+              </label>
+              <input id="fs-file-input" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" />
+            </div>
+          </div>
+
+          <div class="face-search-options-col">
+            <div id="fs-multi-faces" class="hidden">
+              <div style="font-size: 0.82rem; color: #cbd5e1; margin-bottom: 6px;">
+                Multiple faces found — tap the face you want to search for:
+              </div>
+              <div id="fs-face-crops" class="fs-face-crops"></div>
+            </div>
+
+            <div class="fs-slider-row">
+              <div style="display: flex; justify-content: space-between; font-size: 0.82rem; color: #cbd5e1;">
+                <span>Match Sensitivity</span>
+                <span id="fs-sensitivity-label">Balanced</span>
+              </div>
+              <input
+                id="fs-threshold-slider"
+                type="range"
+                min="0.42"
+                max="0.62"
+                step="0.01"
+                value="0.54"
+                style="padding: 0; background: transparent; border: none;"
+              />
+              <div style="display: flex; justify-content: space-between; font-size: 0.74rem; color: var(--muted);">
+                <span>Stricter (exact look)</span>
+                <span>Broader (more angles)</span>
+              </div>
+            </div>
+
+            <div id="fs-status" class="fs-status">
+              Choose or capture a clear front-facing photo to begin searching.
+            </div>
+
+            <div id="fs-progress-wrap" class="fs-progress-wrap hidden">
+              <div class="fs-progress-track">
+                <div id="fs-progress-bar" class="fs-progress-bar"></div>
+              </div>
+              <div id="fs-progress-text" class="fs-progress-text"></div>
+            </div>
+
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px;">
+              <button id="fs-search-btn" type="button" class="btn btn-whatsapp btn-sm" style="width: auto;" disabled>
+                Search My Photos
+              </button>
+              <button id="fs-stop-btn" type="button" class="btn btn-danger btn-sm hidden">
+                Stop Scan
+              </button>
+              <button id="fs-clear-btn" type="button" class="btn btn-secondary btn-sm hidden">
+                Show All Photos
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="gallery-status" class="subtitle">Loading your photos...</div>
+      <div id="gallery-grid" class="gallery-grid"></div>
+    </div>
+  </div>
+
+  <!-- Lightbox Modal -->
+  <div id="lightbox" class="lightbox hidden">
+    <img id="lightbox-img" src="" alt="Preview" />
+    <div class="lightbox-bar">
+      <button id="lb-prev" type="button" class="btn btn-secondary btn-sm">Previous</button>
+      <span id="lb-name" style="color: #e2e8f0; font-size: 0.9rem;"></span>
+      <a id="lb-download" class="btn btn-primary btn-sm" download>Download Photo</a>
+      <button id="lb-next" type="button" class="btn btn-secondary btn-sm">Next</button>
+      <button id="lb-close" type="button" class="btn btn-secondary btn-sm">Close</button>
+    </div>
+  </div>
+
+  <script src="/face-search.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

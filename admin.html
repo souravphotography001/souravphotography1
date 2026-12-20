@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sourav Photography — Admin Dashboard</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Admin Login -->
+  <div id="admin-login-view" class="center-screen">
+    <div class="card auth-card">
+      <div class="logo-badge">
+        <img id="admin-login-logo" src="/api/logo" alt="Studio Logo" />
+      </div>
+      <h1>Studio Admin Panel</h1>
+      <p class="subtitle">Manage client wedding galleries, studio logo, details &amp; WhatsApp sign-ins.</p>
+
+      <div id="admin-login-err" class="error-msg hidden"></div>
+
+      <form id="admin-login-form">
+        <div class="form-group">
+          <label for="admin-pass">Admin Password</label>
+          <input id="admin-pass" type="password" placeholder="Enter admin password" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width: 100%;">Unlock Admin Panel</button>
+      </form>
+      <p class="subtitle" style="margin-top: 14px; margin-bottom: 0; font-size: 0.82rem;">
+        Default password: <code>sourav123</code> (you can change it after logging in).
+      </p>
+    </div>
+  </div>
+
+  <!-- Admin Dashboard -->
+  <div id="admin-dash-view" class="container hidden">
+    <div class="card studio-banner">
+      <div class="studio-info-left">
+        <div class="logo-badge sm">
+          <img id="admin-header-logo" src="/api/logo" alt="Studio Logo" />
+        </div>
+        <div>
+          <h2 id="admin-header-title">Sourav Photography — Admin</h2>
+          <div class="subtitle" style="margin: 0;">
+            Separate links for each client (#1, #2, #3...), custom logo &amp; WhatsApp sign-ins
+          </div>
+        </div>
+      </div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <a href="/" target="_blank" class="btn btn-secondary btn-sm">Open Default Gallery</a>
+        <button id="admin-logout-btn" type="button" class="btn btn-danger btn-sm">Log Out</button>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom: 18px; border-color: rgba(37, 211, 102, 0.35);">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+        <div>
+          <h3 style="margin-bottom:4px;">Public Website Status (Share Client Links Below)</h3>
+          <div id="tunnel-status-text" class="subtitle" style="margin:0;">Checking public link...</div>
+        </div>
+        <span id="tunnel-badge" class="pill-tag">Starting...</span>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; align-items:center;">
+        <input id="public-url-input" type="text" readonly value="Starting public link..." style="flex:1; min-width:240px;" />
+        <button id="copy-public-url-btn" type="button" class="btn btn-whatsapp btn-sm" style="width:auto;">Copy Main Link</button>
+        <a id="open-public-url-btn" href="/" target="_blank" class="btn btn-primary btn-sm hidden">Open</a>
+        <button id="restart-tunnel-btn" type="button" class="btn btn-secondary btn-sm">New Link</button>
+      </div>
+      <p class="subtitle" style="margin:10px 0 0; font-size:0.82rem;">
+        Every client gallery (#1, #2, #3...) below gets its <strong>own separate public link</strong> (e.g. <code>/g/1</code>, <code>/g/2</code>, <code>/g/3</code>). Keep <code>Start_Sourav_Gallery_Portal.bat</code> open while customers download their photos.
+      </p>
+    </div>
+
+    <div class="admin-tabs">
+      <button class="tab-btn active" data-tab="albums">Client Galleries (#1, #2, #3...)</button>
+      <button class="tab-btn" data-tab="studio">My Studio Details &amp; Logo</button>
+      <button class="tab-btn" data-tab="welcome">WhatsApp Welcome</button>
+      <button class="tab-btn" data-tab="signins">Customer Sign-Ins (<span id="signin-count">0</span>)</button>
+      <button class="tab-btn" data-tab="security">Admin Password</button>
+    </div>
+
+    <div id="dash-msg" class="ok-msg hidden"></div>
+    <div id="dash-err" class="error-msg hidden"></div>
+
+    <!-- Tab: Client Galleries -->
+    <section id="tab-albums" class="card">
+      <div class="toolbar">
+        <div>
+          <h3 style="margin-bottom:4px;">Client Galleries (#1, #2, #3...)</h3>
+          <div class="subtitle" style="margin:0;">
+            Each client gets their own numbered link &amp; separate Google Drive folder. Set Drive sharing to <strong>"Anyone with the link → Viewer"</strong>.
+          </div>
+        </div>
+        <button id="new-gallery-scroll-btn" type="button" class="btn btn-primary btn-sm">+ Add New Client</button>
+      </div>
+
+      <div id="albums-list"></div>
+
+      <hr style="border: none; border-top: 1px solid var(--border); margin: 20px 0;" />
+      <h3 id="album-form-heading">Add New Client Gallery</h3>
+      <form id="album-form">
+        <input type="hidden" id="album-id" />
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="album-number">Client Number (#1, #2, #3...)</label>
+            <input id="album-number" type="number" min="1" required />
+          </div>
+          <div class="form-group">
+            <label for="album-title">Client / Wedding Name</label>
+            <input id="album-title" type="text" placeholder="e.g. Puja, Rohit, Koyel Wedding" required />
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="album-drive-url">Google Drive Folder or File Link (For This Client)</label>
+            <input id="album-drive-url" type="url" placeholder="https://drive.google.com/drive/folders/..." required />
+          </div>
+          <div class="form-group">
+            <label for="album-event-details">Client Event Details (Shown on Their Page)</label>
+            <input id="album-event-details" type="text" placeholder="e.g. Wedding Shoot • Mejia • 14 Dec 2026" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="album-desc">Personal Message for This Client (Optional)</label>
+          <input id="album-desc" type="text" placeholder="e.g. Thank you for choosing Sourav Photography!" />
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="album-whitelist-mode">WhatsApp Sign-In Access</label>
+            <select id="album-whitelist-mode">
+              <option value="open">Any customer with this link can sign in with WhatsApp</option>
+              <option value="whitelist">Only approved WhatsApp numbers below</option>
+            </select>
+          </div>
+          <div class="form-group" style="display: flex; align-items: center; gap: 10px; padding-top: 24px;">
+            <input id="album-default" type="checkbox" style="width: 18px; height: 18px;" />
+            <label for="album-default" style="margin: 0;">Make this the main default gallery (/)</label>
+          </div>
+        </div>
+        <div id="whitelist-box" class="form-group hidden">
+          <label for="album-allowed">Approved Customer WhatsApp Numbers (one per line or comma-separated)</label>
+          <textarea id="album-allowed" rows="3" placeholder="e.g. 9876543210, +919876500000"></textarea>
+        </div>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <button id="album-submit-btn" type="submit" class="btn btn-primary">Save New Client Gallery</button>
+          <button id="album-reset-btn" type="button" class="btn btn-secondary">Clear / Add Another Client</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Tab: Studio Details & Logo -->
+    <section id="tab-studio" class="card hidden">
+      <h3>Studio Logo (Shown on Sign-In &amp; Client Pages)</h3>
+      <div style="display:flex; align-items:center; gap:18px; flex-wrap:wrap; margin:12px 0 22px; padding:14px; background:var(--surface-2); border-radius:12px; border:1px solid var(--border);">
+        <div class="logo-badge sm">
+          <img id="studio-preview-logo" src="/api/logo" alt="Current Studio Logo" />
+        </div>
+        <div style="flex:1; min-width:220px;">
+          <label for="logo-file-input">Upload New Logo (PNG, JPG, or WEBP)</label>
+          <input id="logo-file-input" type="file" accept="image/png,image/jpeg,image/webp" />
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="upload-logo-btn" type="button" class="btn btn-primary btn-sm">Save New Logo</button>
+          <button id="reset-logo-btn" type="button" class="btn btn-secondary btn-sm">Reset Default</button>
+        </div>
+      </div>
+
+      <h3>My Studio Details (Shown After Customer Signs In)</h3>
+      <form id="studio-form">
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="st-photographer">Your Name</label>
+            <input id="st-photographer" type="text" required />
+          </div>
+          <div class="form-group">
+            <label for="st-studio">Studio Name</label>
+            <input id="st-studio" type="text" required />
+          </div>
+          <div class="form-group">
+            <label for="st-whatsapp">WhatsApp / Mobile Number</label>
+            <input id="st-whatsapp" type="text" required />
+          </div>
+          <div class="form-group">
+            <label for="st-address">Address</label>
+            <input id="st-address" type="text" required />
+          </div>
+          <div class="form-group">
+            <label for="st-instagram">Instagram / Watermark ID</label>
+            <input id="st-instagram" type="text" />
+          </div>
+          <div class="form-group">
+            <label for="st-tagline">Studio Tagline</label>
+            <input id="st-tagline" type="text" />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Save Studio Details</button>
+      </form>
+    </section>
+
+    <!-- Tab: WhatsApp Welcome Message -->
+    <section id="tab-welcome" class="card hidden">
+      <h3>WhatsApp Welcome Message from Sourav Photography</h3>
+      <p class="subtitle">
+        When a customer signs in with their WhatsApp number, this welcome message is shown to them and can also be sent automatically to their WhatsApp if you connect a WhatsApp API or Webhook (or sent in 1 click from the Customer Sign-Ins tab).
+      </p>
+
+      <form id="welcome-form">
+        <div class="form-group">
+          <label for="wm-template-text">
+            Welcome Message Text (you can use <code>{name}</code>, <code>{studioName}</code>, <code>{albumTitle}</code>, <code>{whatsapp}</code>, <code>{address}</code>)
+          </label>
+          <textarea id="wm-template-text" rows="3" required></textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="wm-provider">WhatsApp Sending Method</label>
+          <select id="wm-provider">
+            <option value="none">Show welcome in gallery + 1-Click Send button in Admin (No API needed)</option>
+            <option value="meta">Automatic Background Send via Meta WhatsApp Cloud API</option>
+            <option value="webhook">Automatic Background Send via Custom WhatsApp Gateway / Webhook URL</option>
+          </select>
+        </div>
+
+        <div id="wm-meta-box" class="hidden" style="padding:14px; background:var(--surface-2); border-radius:12px; margin-bottom:14px; border:1px solid var(--border);">
+          <div class="grid-2">
+            <div class="form-group">
+              <label for="wm-meta-phone-id">Meta Phone Number ID</label>
+              <input id="wm-meta-phone-id" type="text" placeholder="e.g. 123456789012345" />
+            </div>
+            <div class="form-group">
+              <label for="wm-meta-template">Approved Meta Template Name (Optional)</label>
+              <input id="wm-meta-template" type="text" placeholder="e.g. hello_world or leave blank for text" />
+            </div>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="wm-meta-token">Meta WhatsApp Cloud API Access Token</label>
+            <input id="wm-meta-token" type="password" placeholder="Paste permanent or temporary access token" />
+          </div>
+        </div>
+
+        <div id="wm-webhook-box" class="hidden" style="padding:14px; background:var(--surface-2); border-radius:12px; margin-bottom:14px; border:1px solid var(--border);">
+          <div class="grid-2">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="wm-webhook-url">WhatsApp Gateway / Webhook POST URL</label>
+              <input id="wm-webhook-url" type="url" placeholder="https://your-gateway-or-webhook..." />
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="wm-webhook-auth">Authorization Header (Optional)</label>
+              <input id="wm-webhook-auth" type="text" placeholder="Bearer ..." />
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Save WhatsApp Welcome Settings</button>
+      </form>
+    </section>
+
+    <!-- Tab: Sign-Ins -->
+    <section id="tab-signins" class="card hidden">
+      <div class="toolbar">
+        <div>
+          <h3 style="margin-bottom: 4px;">Customer WhatsApp Sign-Ins</h3>
+          <div class="subtitle" style="margin: 0;">Every customer who signs in is logged here. Click "Send Welcome" to message them on WhatsApp in 1 click.</div>
+        </div>
+        <div class="toolbar-actions">
+          <button id="refresh-signins-btn" type="button" class="btn btn-secondary btn-sm">Refresh</button>
+          <a href="/api/admin/signins.csv" class="btn btn-primary btn-sm">Export CSV</a>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date &amp; Time</th>
+              <th>Customer Name</th>
+              <th>WhatsApp Number</th>
+              <th>Client # &amp; Gallery</th>
+              <th>Welcome Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="signins-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab: Security -->
+    <section id="tab-security" class="card hidden">
+      <h3>Change Admin Password</h3>
+      <form id="pass-form" style="max-width: 380px;">
+        <div class="form-group">
+          <label for="new-admin-pass">New Admin Password</label>
+          <input id="new-admin-pass" type="password" minlength="4" required />
+        </div>
+        <button type="submit" class="btn btn-primary">Update Password</button>
+      </form>
+    </section>
+  </div>
+
+  <script src="/face-search.js"></script>
+  <script src="/admin.js"></script>
+</body>
+</html>

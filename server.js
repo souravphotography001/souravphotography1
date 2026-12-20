@@ -16,6 +16,8 @@ const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".bin": "application/octet-stream",
   ".jpeg": "image/jpeg",
   ".jpg": "image/jpeg",
   ".png": "image/png",
@@ -410,6 +412,31 @@ function createAppServer(options = {}) {
         return sendJson(res, 200, { configured: true, files });
       }
 
+      // --- Authenticated Face Search Index (read-only for signed-in customers & admin) ---
+      const faceIdxMatch = pathname.match(/^\/api\/albums\/([^/]+)\/face-index$/);
+      if (method === "GET" && faceIdxMatch) {
+        const albumId = decodeURIComponent(faceIdxMatch[1]);
+        const sess = getCustomerSession(req);
+        const admin = getAdminSession(req);
+        if (!admin && (!sess || sess.albumId !== albumId)) {
+          return sendJson(res, 401, { error: "Please sign in with your WhatsApp number first." });
+        }
+        const album = store.getAlbum(albumId);
+        if (!album || album.id !== albumId || !album.active) {
+          return sendJson(res, 404, { error: "Album not found." });
+        }
+        const idx = await store.getFaceIndex(albumId);
+        const summary = store._summarizeFaceIndex(idx);
+        return sendJson(res, 200, {
+          albumId: album.id,
+          modelVersion: idx.modelVersion || "faceapi-ssd-r34-v1",
+          updatedAt: idx.updatedAt,
+          indexedCount: summary.indexedCount,
+          faceCount: summary.faceCount,
+          entries: idx.entries || {},
+        });
+      }
+
       // --- Authenticated Thumbnail Proxy ---
       const thumbMatch = pathname.match(/^\/api\/albums\/([^/]+)\/thumb\/([^/]+)$/);
       if (method === "GET" && thumbMatch) {
@@ -529,15 +556,44 @@ function createAppServer(options = {}) {
         }
 
         if (method === "GET" && pathname === "/api/admin/state") {
+          const faceIndexSummary = {};
+          for (const a of store.config.albums || []) {
+            faceIndexSummary[a.id] = store.getFaceIndexSummarySync(a.id);
+          }
           return sendJson(res, 200, {
             studio: store.config.studio,
             whatsappWelcome: store.config.whatsappWelcome,
             defaultAlbumId: store.config.defaultAlbumId,
             albums: store.config.albums,
+            faceIndexSummary,
             signins: store.signins,
             tunnel: tunnel.getStatus(),
             storageMode: store.storageMode,
           });
+        }
+
+        const adminFaceIdxMatch = pathname.match(/^\/api\/admin\/albums\/([^/]+)\/face-index$/);
+        if (adminFaceIdxMatch) {
+          const albumId = decodeURIComponent(adminFaceIdxMatch[1]);
+          const album = store.getAlbum(albumId);
+          if (!album || album.id !== albumId) {
+            return sendJson(res, 404, { error: "Album not found." });
+          }
+          if (method === "POST") {
+            const body = await readJsonBody(req, 7 * 1024 * 1024);
+            const result = await store.saveFaceIndexPatch(
+              albumId,
+              body.entries || {},
+              Boolean(body.replace)
+            );
+            await store.flushCloud();
+            return sendJson(res, 200, { ok: true, ...result });
+          }
+          if (method === "DELETE") {
+            store.clearFaceIndex(albumId);
+            await store.flushCloud();
+            return sendJson(res, 200, { ok: true });
+          }
         }
 
         if (method === "POST" && pathname === "/api/admin/tunnel/restart") {
@@ -675,7 +731,13 @@ function createAppServer(options = {}) {
       }
       if (fs.existsSync(safePath) && fs.statSync(safePath).isFile()) {
         const ext = path.extname(safePath).toLowerCase();
-        res.writeHead(200, { "Content-Type": MIME_TYPES[ext] || "application/octet-stream" });
+        const staticHeaders = {
+          "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
+        };
+        if (pathname.startsWith("/models/") || pathname.startsWith("/vendor/")) {
+          staticHeaders["Cache-Control"] = "public, max-age=604800";
+        }
+        res.writeHead(200, staticHeaders);
         return await pipeStreamToResponse(fs.createReadStream(safePath), res);
       }
 

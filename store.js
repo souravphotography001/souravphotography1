@@ -106,6 +106,7 @@ class PortalStore {
     this.configPath = path.join(this.dataDir, "config.json");
     this.signinsPath = path.join(this.dataDir, "signins.json");
     this.secretPath = path.join(this.dataDir, "secret.key");
+    this.faceIndexDir = path.join(this.dataDir, "face-index");
     this.redis = options.redisClient || createRedisClientFromEnv();
     this.keyPrefix = process.env.REDIS_KEY_PREFIX || "sourav_portal";
     this.storageMode = this.redis
@@ -117,6 +118,7 @@ class PortalStore {
     this._lastCloudSyncAt = 0;
 
     fs.mkdirSync(this.dataDir, { recursive: true });
+    fs.mkdirSync(this.faceIndexDir, { recursive: true });
     this.secret = this._loadOrCreateSecret();
     this.config = this._loadOrCreateConfig();
     this._migrateConfig();
@@ -628,6 +630,148 @@ class PortalStore {
     return albumObj;
   }
 
+  _safeAlbumKey(albumId) {
+    return String(albumId || "").replace(/[^a-zA-Z0-9_-]/g, "");
+  }
+
+  _faceIndexPath(albumId) {
+    const safe = this._safeAlbumKey(albumId);
+    if (!safe) return null;
+    return path.join(this.faceIndexDir, `${safe}.json`);
+  }
+
+  _emptyFaceIndex(albumId) {
+    return {
+      albumId: String(albumId || ""),
+      modelVersion: "faceapi-ssd-r34-v1",
+      updatedAt: null,
+      entries: {},
+    };
+  }
+
+  _summarizeFaceIndex(idx) {
+    const entries = (idx && idx.entries) || {};
+    const keys = Object.keys(entries);
+    let faceCount = 0;
+    for (const k of keys) {
+      if (Array.isArray(entries[k])) faceCount += entries[k].length;
+    }
+    return {
+      indexedCount: keys.length,
+      faceCount,
+      updatedAt: (idx && idx.updatedAt) || null,
+    };
+  }
+
+  getFaceIndexSummarySync(albumId) {
+    const filePath = this._faceIndexPath(albumId);
+    if (!filePath || !fs.existsSync(filePath)) {
+      return { indexedCount: 0, faceCount: 0, updatedAt: null };
+    }
+    try {
+      const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
+      return this._summarizeFaceIndex(parsed);
+    } catch {
+      return { indexedCount: 0, faceCount: 0, updatedAt: null };
+    }
+  }
+
+  async getFaceIndex(albumId) {
+    const safe = this._safeAlbumKey(albumId);
+    const filePath = this._faceIndexPath(safe);
+    if (!filePath) return this._emptyFaceIndex(albumId);
+
+    if (fs.existsSync(filePath)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
+        if (parsed && typeof parsed.entries === "object" && parsed.entries !== null) {
+          return parsed;
+        }
+      } catch {
+        // Fall through to cloud / empty
+      }
+    }
+
+    if (this.redis) {
+      const raw = await this.redis.get(this._cloudKey(`faceidx:${safe}`));
+      if (typeof raw === "string" && raw.trim()) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed.entries === "object" && parsed.entries !== null) {
+            fs.mkdirSync(this.faceIndexDir, { recursive: true });
+            fs.writeFileSync(filePath, JSON.stringify(parsed), "utf8");
+            return parsed;
+          }
+        } catch {
+          // Ignore malformed cloud index
+        }
+      }
+    }
+
+    return this._emptyFaceIndex(albumId);
+  }
+
+  async saveFaceIndexPatch(albumId, patchEntries, replace = false) {
+    const safe = this._safeAlbumKey(albumId);
+    const filePath = this._faceIndexPath(safe);
+    if (!filePath) throw new Error("Invalid album ID.");
+    if (!patchEntries || typeof patchEntries !== "object" || Array.isArray(patchEntries)) {
+      throw new Error("Invalid face index payload.");
+    }
+
+    const validFileIdRe = /^[a-zA-Z0-9_-]{6,100}$/;
+    const validDescRe = /^[A-Za-z0-9+/]+={0,2}$/;
+    const current = replace
+      ? this._emptyFaceIndex(albumId)
+      : await this.getFaceIndex(albumId);
+    const entries = { ...(current.entries || {}) };
+
+    let addedCount = 0;
+    for (const [fileId, descriptors] of Object.entries(patchEntries)) {
+      if (!validFileIdRe.test(fileId)) continue;
+      if (!Array.isArray(descriptors)) continue;
+      const clean = [];
+      for (const d of descriptors.slice(0, 40)) {
+        if (typeof d === "string" && d.length >= 340 && d.length <= 348 && validDescRe.test(d)) {
+          clean.push(d);
+        }
+      }
+      entries[fileId] = clean;
+      addedCount += 1;
+    }
+
+    const nextIndex = {
+      albumId: String(albumId),
+      modelVersion: "faceapi-ssd-r34-v1",
+      updatedAt: new Date().toISOString(),
+      entries,
+    };
+
+    fs.mkdirSync(this.faceIndexDir, { recursive: true });
+    fs.writeFileSync(filePath, JSON.stringify(nextIndex), "utf8");
+    this._queueCloudWrite(`faceidx:${safe}`, JSON.stringify(nextIndex));
+
+    return {
+      addedCount,
+      ...this._summarizeFaceIndex(nextIndex),
+    };
+  }
+
+  clearFaceIndex(albumId) {
+    const safe = this._safeAlbumKey(albumId);
+    const filePath = this._faceIndexPath(safe);
+    if (filePath && fs.existsSync(filePath)) {
+      try {
+        fs.unlinkSync(filePath);
+      } catch {
+        // ignore
+      }
+    }
+    if (safe) {
+      this._queueCloudWrite(`faceidx:${safe}`, "");
+    }
+  }
+
   deleteAlbum(albumId) {
     if (this.config.albums.length <= 1) {
       throw new Error("Cannot delete the last remaining gallery.");
@@ -636,6 +780,7 @@ class PortalStore {
     if (this.config.defaultAlbumId === albumId) {
       this.config.defaultAlbumId = this.config.albums[0].id;
     }
+    this.clearFaceIndex(albumId);
     this._saveConfig();
   }
 

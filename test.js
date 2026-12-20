@@ -256,6 +256,73 @@ async function runTests() {
       'attachment; filename="Rohit_01.jpg"'
     );
 
+    // Face search static assets & MIME types
+    const faceApiRes = await fetch(`${baseUrl}/vendor/face-api.min.js`);
+    assert.strictEqual(faceApiRes.status, 200);
+    assert(faceApiRes.headers.get("content-type").includes("javascript"));
+    const manifestRes = await fetch(`${baseUrl}/models/ssd_mobilenetv1_model-weights_manifest.json`);
+    assert.strictEqual(manifestRes.status, 200);
+    assert(manifestRes.headers.get("content-type").includes("application/json"));
+    const binRes = await fetch(`${baseUrl}/models/face_landmark_68_model.bin`);
+    assert.strictEqual(binRes.status, 200);
+    assert.strictEqual(binRes.headers.get("content-type"), "application/octet-stream");
+
+    // Admin face index write & customer read-only access
+    const sampleDescB64 = Buffer.alloc(256, 7).toString("base64"); // 344 chars (Int16[128])
+    assert.strictEqual(sampleDescB64.length, 344);
+    assert.strictEqual(
+      (
+        await fetch(`${baseUrl}/api/admin/albums/${a2.id}/face-index`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ entries: { [fileId2]: [sampleDescB64] } }),
+        })
+      ).status,
+      401
+    );
+    assert.strictEqual(
+      (
+        await fetch(`${baseUrl}/api/admin/albums/${a2.id}/face-index`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Cookie: custCookie },
+          body: JSON.stringify({ entries: { [fileId2]: [sampleDescB64] } }),
+        })
+      ).status,
+      401
+    );
+    const saveIdxRes = await fetch(`${baseUrl}/api/admin/albums/${a2.id}/face-index`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: adminCookie },
+      body: JSON.stringify({
+        entries: {
+          [fileId2]: [sampleDescB64, "not-valid-base64"],
+          "bad": [sampleDescB64],
+        },
+      }),
+    });
+    assert.strictEqual(saveIdxRes.status, 200);
+    const saveIdxJson = await saveIdxRes.json();
+    assert.strictEqual(saveIdxJson.indexedCount, 1);
+    assert.strictEqual(saveIdxJson.faceCount, 1);
+
+    // Signed-in customer for #2 can read #2's face index, NOT #3's
+    const readIdxRes = await fetch(`${baseUrl}/api/albums/${a2.id}/face-index`, {
+      headers: { Cookie: custCookie },
+    });
+    assert.strictEqual(readIdxRes.status, 200);
+    const readIdxJson = await readIdxRes.json();
+    assert.strictEqual(readIdxJson.indexedCount, 1);
+    assert.deepStrictEqual(readIdxJson.entries[fileId2], [sampleDescB64]);
+    assert.strictEqual(
+      (await fetch(`${baseUrl}/api/albums/${a3.id}/face-index`, { headers: { Cookie: custCookie } }))
+        .status,
+      401
+    );
+    assert.strictEqual(
+      (await fetch(`${baseUrl}/api/albums/${a2.id}/face-index`)).status,
+      401
+    );
+
     // Admin CSV export includes client # and welcome status
     const csvText = await (
       await fetch(`${baseUrl}/api/admin/signins.csv`, { headers: { Cookie: adminCookie } })
@@ -374,8 +441,11 @@ async function runTests() {
         "https://drive.usercontent.google.com/download?id=bigfile&confirm=t"
       );
 
-      // Verify api/index.js exports a working Vercel handler function
+      // Verify server.js and api/index.js both export valid Vercel handler functions
+      const serverEntry = require("./server");
       const vercelEntry = require("./api/index");
+      assert.strictEqual(typeof serverEntry, "function");
+      assert.strictEqual(typeof serverEntry.createAppServer, "function");
       assert.strictEqual(typeof vercelEntry, "function");
     } finally {
       if (typeof app1.server.closeAllConnections === "function") app1.server.closeAllConnections();
